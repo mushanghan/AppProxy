@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>AppProxy</string>
+<key>CFBundleDisplayName</key><string>AppProxy</string>
+<key>CFBundleIdentifier</key><string>local.AppProxy</string>
+<key>CFBundleExecutable</key><string>AppProxy</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.2.8</string>
+<key>CFBundleVersion</key><string>11</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><false/>
+<key>AppProxyExperimentalTUN</key><false/>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSHumanReadableCopyright</key><string>AppProxy contributors. GPL-3.0. No warranty.</string>
+</dict></plist>
