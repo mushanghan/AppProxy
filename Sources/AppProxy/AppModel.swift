@@ -497,6 +497,10 @@ import UniformTypeIdentifiers
     if !(snapshot.nodeNames + snapshot.groupNames).contains(candidate.selectedNode ?? "") {
       candidate.selectedNode = snapshot.nodeNames.first
     }
+    if let exceptions = candidate.tlsVerificationExceptions, !exceptions.isEmpty {
+      let retained = exceptions.intersection(snapshot.tlsVerificationExceptionIDs)
+      candidate.tlsVerificationExceptions = retained.isEmpty ? nil : retained
+    }
     let file = temp.appendingPathComponent("config.json")
     try PrivateFiles.write(
       ConfigurationBuilder.build(
@@ -511,6 +515,7 @@ import UniformTypeIdentifiers
     try await vault.save(record)
     subscription = record
     settings.selectedNode = candidate.selectedNode
+    settings.tlsVerificationExceptions = candidate.tlsVerificationExceptions
     try await store.save(settings)
     coreState = await core.state
     delays = [:]
@@ -524,8 +529,24 @@ import UniformTypeIdentifiers
       try await self.vault.remove()
       self.subscription = nil
       self.settings.selectedNode = nil
+      self.settings.tlsVerificationExceptions = nil
       try await self.store.save(self.settings)
       self.delays = [:]
+    }
+  }
+  func setTLSVerificationException(for node: String, matching id: String, enabled: Bool) {
+    perform {
+      guard self.subscription?.snapshot.tlsVerificationExceptionID(for: node) == id else {
+        throw AppProxyError("节点已更新，请重新选择并确认。")
+      }
+      var next = self.settings
+      var exceptions = next.tlsVerificationExceptions ?? []
+      if enabled { exceptions.insert(id) } else { exceptions.remove(id) }
+      next.tlsVerificationExceptions = exceptions.isEmpty ? nil : exceptions
+      try await self.store.save(next)
+      self.settings = next
+      self.log(enabled ? "已允许该节点跳过 TLS 证书校验，下次开启代理时生效。"
+        : "已恢复该节点的 TLS 证书校验，下次开启代理时生效。")
     }
   }
   func select(_ name: String) {

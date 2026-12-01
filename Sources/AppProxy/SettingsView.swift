@@ -26,6 +26,8 @@ private enum Pane: String, CaseIterable, Identifiable {
 struct SettingsView: View {
   @Bindable var model: AppModel
   @State private var pane: Pane? = .overview
+  @State private var pendingTLSException: (node: String, id: String)?
+  @State private var confirmsTLSException = false
   var body: some View {
     NavigationSplitView {
       List(Pane.allCases, selection: $pane) { item in
@@ -75,6 +77,17 @@ struct SettingsView: View {
         Text(
           "\(model.routingExplanation)\n\n将当前网络位置中 Wi-Fi / 以太网的 HTTP、HTTPS、SOCKS 代理临时指向本机 Mihomo，并关闭 PAC 自动代理开关。原值会先备份，关闭时恢复；其他软件后续修改的设置会保留。开启与恢复都可能要求管理员授权，不能保证 30 秒内完成恢复。不会创建 TUN 或修改路由、DNS。"
         )
+      }
+      .confirmationDialog(
+        "跳过此节点的 TLS 证书校验？", isPresented: $confirmsTLSException,
+        titleVisibility: .visible, presenting: pendingTLSException
+      ) { approval in
+        Button("跳过校验", role: .destructive) {
+          model.setTLSVerificationException(for: approval.node, matching: approval.id, enabled: true)
+        }
+        Button("取消", role: .cancel) {}
+      } message: { approval in
+        Text("用于「\(approval.node)」。连接仍会加密，但无法验证代理服务器的身份。下次启动代理时生效。")
       }
   }
   private var overview: some View {
@@ -198,6 +211,9 @@ struct SettingsView: View {
           { ForEach(model.nodeNames, id: \.self) { Text($0).tag($0) } }
           Button("测试延迟") { model.testLatency() }.disabled(!model.isCoreRunning)
         }
+        if let id = record.snapshot.tlsVerificationExceptionID(for: model.selectedNode) {
+          tlsVerificationToggle(node: model.selectedNode, id: id)
+        }
         Text("延迟测试通过所选节点请求 gstatic 的 HTTPS 测试地址，需要先启动诊断核心。").font(.caption).foregroundStyle(
           .secondary)
         ForEach(record.snapshot.nodeNames, id: \.self) { node in
@@ -230,6 +246,23 @@ struct SettingsView: View {
           "等待真实节点", systemImage: "network", description: Text("不会生成演示节点或虚构延迟。导入订阅后可做实际节点测试。"))
       }
     }
+  }
+  private func tlsVerificationToggle(node: String, id: String) -> some View {
+    Toggle(
+      "跳过 TLS 证书校验",
+      isOn: Binding(
+        get: { model.settings.tlsVerificationExceptions?.contains(id) == true },
+        set: { enabled in
+          if enabled {
+            pendingTLSException = (node, id)
+            confirmsTLSException = true
+          } else {
+            model.setTLSVerificationException(for: node, matching: id, enabled: false)
+          }
+        })
+    )
+    .toggleStyle(.switch)
+    .help("仅用于当前选择的节点，下次启动代理时生效。")
   }
   private var network: some View {
     VStack(alignment: .leading, spacing: 18) {

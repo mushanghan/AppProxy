@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public struct AppProxyError: Error, LocalizedError, Sendable, Equatable {
@@ -97,6 +98,8 @@ public struct Settings: Codable, Sendable, Equatable {
   public var groupSelections: [String: String] = [:]
   public var updateIntervalHours = 0
   public var automaticLatencyTests = false
+  /// Local approvals tied to the full configuration of each TLS node.
+  public var tlsVerificationExceptions: Set<String>?
   /// Missing in older settings: the UI must request an explicit choice before system-proxy start.
   public var systemProxyRouteAll: Bool?
   public init() {}
@@ -117,6 +120,31 @@ public struct SubscriptionSnapshot: Codable, Sendable, Equatable {
   }
   public var nodeNames: [String] { proxies.compactMap { $0["name"]?.string } }
   public var groupNames: [String] { groups.compactMap { $0["name"]?.string } }
+  public var tlsVerificationExceptionIDs: Set<String> {
+    Set(proxies.compactMap { Self.tlsVerificationExceptionID(for: $0) })
+  }
+
+  public func tlsVerificationExceptionID(for node: String) -> String? {
+    guard let proxy = proxies.first(where: { $0["name"]?.string == node }) else { return nil }
+    return Self.tlsVerificationExceptionID(for: proxy)
+  }
+
+  static func tlsVerificationExceptionID(for proxy: [String: JSONValue]) -> String? {
+    switch proxy["type"]?.string {
+    case "trojan", "hysteria2", "tuic", "anytls":
+      break
+    case "vmess", "vless", "socks5", "http":
+      guard proxy["tls"] == .bool(true) else { return nil }
+    default:
+      return nil
+    }
+    var identity = proxy
+    identity["skip-cert-verify"] = nil
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    guard let data = try? encoder.encode(identity) else { return nil }
+    return Data(SHA256.hash(data: data)).base64EncodedString()
+  }
 }
 public struct SubscriptionRecord: Codable, Sendable {
   public var snapshot: SubscriptionSnapshot

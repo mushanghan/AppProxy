@@ -51,7 +51,7 @@ public enum SubscriptionImporter {
     var proxies: [[String: JSONValue]] = []
     var names = Set<String>()
     for item in input {
-      guard let node = item.object, let name = node["name"]?.string,
+      guard var node = item.object, let name = node["name"]?.string,
         let type = node["type"]?.string,
         protocols.contains(type), let server = node["server"]?.string, !server.isEmpty,
         server.count <= 253
@@ -92,9 +92,9 @@ public enum SubscriptionImporter {
           throw AppProxyError("节点含未允许的字段。文件、插件、拨号链及权限配置不被接受。")
         }
       }
-      // Reject strings/numbers too; downstream weak coercion must never enable a bypass.
-      guard node["skip-cert-verify"] == nil || node["skip-cert-verify"] == .bool(false) else {
-        throw AppProxyError("不接受跳过 TLS 证书校验的节点。")
+      // A subscription may suggest a bypass, but only local settings may enable it.
+      if let preference = node.removeValue(forKey: "skip-cert-verify"), preference.bool == nil {
+        throw AppProxyError("节点的 TLS 证书校验选项必须为布尔值。")
       }
       proxies.append(node)
     }

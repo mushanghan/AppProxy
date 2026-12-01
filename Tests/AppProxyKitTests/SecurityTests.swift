@@ -62,12 +62,56 @@ final class SecurityTests: XCTestCase {
       XCTAssertThrowsError(try parse(minimal + "\n    \(key): /tmp/secret"))
     }
   }
-  func testRejectsUnsupportedProtocolsAndTLSBypass() {
+  func testRejectsUnsupportedProtocolsAndNonBooleanTLSOptions() {
     XCTAssertThrowsError(try parse(minimal.replacingOccurrences(of: "type: ss", with: "type: ssh")))
-    for value in ["true", "'true'", "1", "'false'", "null"] {
+    for value in ["'true'", "1", "'false'", "null"] {
       XCTAssertThrowsError(try parse(minimal + "\n    skip-cert-verify: \(value)"))
     }
     XCTAssertNoThrow(try parse(minimal + "\n    skip-cert-verify: false"))
+  }
+  func testSubscriptionCannotEnableTLSBypass() throws {
+    let data = """
+      proxies:
+        - {name: Secure, type: trojan, server: example.test, port: 443, password: fixture, skip-cert-verify: true}
+      """
+    var subscription = try parse(data)
+    XCTAssertNil(subscription.proxies[0]["skip-cert-verify"])
+    // In-memory or older persisted nodes also go through the runtime policy.
+    subscription.proxies[0]["skip-cert-verify"] = .bool(true)
+    let runtime = try tlsRuntimeNodes(subscription, settings: Settings())
+    XCTAssertNil(runtime[0]["skip-cert-verify"])
+  }
+  func testTLSExceptionIsLocalAndBoundToOneUnchangedNode() throws {
+    var subscription = try parse("""
+      proxies:
+        - {name: First, type: trojan, server: first.example.test, port: 443, password: fixture}
+        - {name: Second, type: trojan, server: second.example.test, port: 443, password: fixture}
+        - {name: Plain, type: http, server: plain.example.test, port: 80}
+      """)
+    let identity = try XCTUnwrap(subscription.tlsVerificationExceptionID(for: "First"))
+    XCTAssertNil(subscription.tlsVerificationExceptionID(for: "Plain"))
+    XCTAssertNil(subscription.tlsVerificationExceptionID(for: "Missing"))
+    var settings = Settings()
+    settings.tlsVerificationExceptions = [identity]
+    let restored = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+    let approved = try tlsRuntimeNodes(subscription, settings: restored)
+    XCTAssertEqual(approved[0]["skip-cert-verify"], .bool(true))
+    XCTAssertNil(approved[1]["skip-cert-verify"])
+    let privileged = try tlsRuntimeNodes(subscription, settings: restored, tun: true)
+    XCTAssertNil(privileged[0]["skip-cert-verify"])
+    subscription.proxies[0]["sni"] = .string("changed.example.test")
+    XCTAssertNil(try tlsRuntimeNodes(subscription, settings: restored)[0]["skip-cert-verify"])
+    settings.tlsVerificationExceptions = nil
+    XCTAssertNil(try tlsRuntimeNodes(subscription, settings: settings)[0]["skip-cert-verify"])
+  }
+  private func tlsRuntimeNodes(
+    _ subscription: SubscriptionSnapshot, settings: Settings, tun: Bool = false
+  ) throws -> [[String: JSONValue]] {
+    let bytes = try ConfigurationBuilder.build(
+      settings: settings, subscription: subscription, secret: String(repeating: "x", count: 32),
+      port: 43999, corePath: "/verified/mihomo", tun: tun, tunDevice: "utun128")
+    let config = try JSONDecoder().decode([String: JSONValue].self, from: bytes)
+    return try XCTUnwrap(config["proxies"]?.array?.compactMap(\.object))
   }
   func testRejectsRuleInjectionAndReservedNames() {
     for name in ["DIRECT", "APP-PROXY", "node,MATCH,DIRECT", "node\nfoo"] {

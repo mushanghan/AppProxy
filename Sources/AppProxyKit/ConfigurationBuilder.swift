@@ -76,6 +76,17 @@ public enum ConfigurationBuilder {
         "proxies": .array(choices.map(JSONValue.string)),
       ])
     }
+    let exceptions = tun ? [] : settings.tlsVerificationExceptions ?? []
+    let proxies = (subscription?.proxies ?? []).map { proxy -> JSONValue in
+      var outbound = proxy
+      outbound["skip-cert-verify"] = nil
+      if !exceptions.isEmpty,
+        let id = SubscriptionSnapshot.tlsVerificationExceptionID(for: proxy), exceptions.contains(id)
+      {
+        outbound["skip-cert-verify"] = .bool(true)
+      }
+      return .object(outbound)
+    }
     let root: [String: JSONValue] = [
       "mode": .string("rule"), "log-level": .string("warning"), "allow-lan": .bool(false),
       "bind-address": .string("127.0.0.1"),
@@ -97,7 +108,7 @@ public enum ConfigurationBuilder {
         "inet4-address": .array([.string("198.18.0.1/30")]),
         "inet6-address": .array([.string("fdfe:dcba:9876::1/126")]), "mtu": .number(1500),
       ]),
-      "proxies": .array((subscription?.proxies ?? []).map(JSONValue.object)),
+      "proxies": .array(proxies),
       "proxy-groups": .array(groups.map(JSONValue.object)),
       "rules": .array(rules.map(JSONValue.string)),
     ]
